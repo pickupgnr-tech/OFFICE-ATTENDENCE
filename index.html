@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Office Punch</title>
+<style>
+body{font:18px system-ui,sans-serif;max-width:420px;margin:auto;padding:16px}
+input,button,video{width:100%;box-sizing:border-box;font:inherit;margin:6px 0;border-radius:10px}
+input,button{padding:13px;border:1px solid #999}
+button{background:#0f6b5c;color:#fff;border:0}#out{background:#8a4b12}button:disabled{opacity:.5}
+video{transform:scaleX(-1);background:#222;aspect-ratio:3/4;object-fit:cover}
+</style>
+<h2>Office Punch</h2>
+<video id="cam" autoplay playsinline muted></video>
+<input id="code" placeholder="Your code (N, H, U, UP)" autocapitalize="characters">
+<input id="pin" type="password" inputmode="numeric" placeholder="Your PIN">
+<button id="in">PUNCH IN</button>
+<button id="out">PUNCH OUT</button>
+<p id="msg"></p>
+<script>
+// Paste your Apps Script web app link here
+const URL_APP = "https://script.google.com/macros/s/AKfycbxUt-38Kr3yZflaXvHVwH7g8m7-GfPeLRdrwwKxIc-H0vCZ_u5OfQcgsiKtZV1zpR09Uw/exec";
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+
+navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
+  .then(s => $("cam").srcObject = s)
+  .catch(() => say("Allow camera access, then reopen this page."));
+
+function selfie() {
+  const v = $("cam");
+  if (!v.videoWidth) return "";
+  const c = document.createElement("canvas");
+  c.width = 360;
+  c.height = 360 * v.videoHeight / v.videoWidth;
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.7).split(",")[1];
+}
+
+function punch(action) {
+  const photo = selfie();
+  if (!photo) return say("Camera is not ready.");
+  const busy = b => $("in").disabled = $("out").disabled = b;
+  busy(true);
+  say("Checking location…");
+  navigator.geolocation.getCurrentPosition(async p => {
+    say("Saving…");
+    try {
+      const res = await fetch(URL_APP, { method: "POST", body: JSON.stringify({
+        code: $("code").value, pin: $("pin").value, action, photo,
+        lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }) });
+      say(await res.text());
+    } catch (e) {
+      say("Could not confirm the punch. Check internet and try again.");
+    }
+    busy(false);
+  }, () => { say("Allow location access and turn on GPS."); busy(false); },
+  { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+$("in").onclick = () => punch("in");
+$("out").onclick = () => punch("out");
+</script>
